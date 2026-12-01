@@ -3,6 +3,7 @@
 Reusable helper utilities for common Polars workflows, including:
 
 - Showing unique values by column or row combinations
+- Summarizing data types, non-null counts, ranges, and approximate distinct counts by column
 - Writing Polars data to Excel (raw or table mode)
 - Cleaning column names into snake_case
 - Cleaning/normalizing string columns
@@ -39,23 +40,24 @@ Use the package namespace (`phf`) for **transformation** helpers, and import
 import polars as pl
 import polars.selectors as cs
 import polars_helper_functions as phf
-from polars_helper_functions import check_merge, sample_lazyframe, show_unique, tab
+from polars_helper_functions import check_merge, describe_long, sample_lazyframe, show_unique, tab
 ```
 
 This keeps call sites clear:
 
 - `phf.clean_names(...)`, `phf.clean_strings(...)`, `phf.save_schema(...)`, etc. for transformations/workflow helpers
-- `show_unique(...)`, `check_merge(...)`, `tab(...)` for inspection/diagnostics
+- `show_unique(...)`, `describe_long(...)`, `check_merge(...)`, `tab(...)` for inspection/diagnostics
 
 ### Example
 
 ```python
 import polars as pl
 import polars_helper_functions as phf
-from polars_helper_functions import check_merge, show_unique, tab
+from polars_helper_functions import check_merge, describe_long, show_unique, tab
 
 lf = pl.DataFrame({"Customer ID": [1, 2, 2], "State": ["CA", "CA", "NY"]}).lazy()
 show_unique(lf, ["State"])
+print(describe_long(lf))
 
 # Clean names
 cleaned = phf.clean_names(pl.DataFrame({"Customer ID": [1], "Order-Date": ["2026-01-01"]}))
@@ -99,6 +101,16 @@ elapsed_seconds = phf.timer_end(start)
 
 ### `show_unique(lf, cols, mode="column")`
 Show unique values from one or more columns in a `LazyFrame`.
+
+### `describe_long(data)`
+
+Return one row per column of a `DataFrame` or `LazyFrame` in input order.
+The summary includes `column`, `dtype`, `n_nonmissing`, `min`, `max`, and
+`approx_n_unique`. The non-missing count excludes nulls and includes floating-point
+NaN values. The Float64 extrema apply to numeric columns. Approximate distinct
+counts apply to numeric, string, categorical, and enum columns and count null
+as a distinct value. Unsupported statistics are null. On Polars 0.20, Decimal
+distinct counts use Float64 conversion, which can merge very close values.
 
 ### `tab(df, col)`
 Create one-way or multi-way frequency tables with proportions.

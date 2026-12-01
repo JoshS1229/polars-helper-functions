@@ -363,6 +363,64 @@ def load_saved_schema(schema_path):
     }
 
 
+def describe_long(data: pl.DataFrame | pl.LazyFrame) -> pl.DataFrame:
+    """Return one summary row per input column in its original order.
+
+    `n_nonmissing` counts non-null values. Numeric columns have Float64
+    extrema. Numeric, string, categorical, and enum columns have approximate
+    distinct counts, including null as a distinct value. Unsupported
+    statistics are returned as nulls.
+    """
+    import polars as pl
+
+    output_schema = {
+        "column": pl.Utf8,
+        "dtype": pl.Utf8,
+        "n_nonmissing": pl.get_index_type(),
+        "min": pl.Float64,
+        "max": pl.Float64,
+        "approx_n_unique": pl.get_index_type(),
+    }
+    lf = data.lazy()
+    # Polars 0.20 exposes the lazy schema as a property.
+    collect_schema = getattr(lf, "collect_schema", None)
+    schema = lf.schema if collect_schema is None else collect_schema()
+    if not schema:
+        return pl.DataFrame(schema=output_schema)
+
+    # Rename by position so wildcard and regex-like column names stay literal.
+    aliases = {name: str(i) for i, name in enumerate(schema)}
+    lf = lf.select(pl.all().name.map(aliases.__getitem__))
+    exprs = []
+    for name, dtype in schema.items():
+        alias = aliases[name]
+        col = pl.col(alias)
+        exprs.append(col.count().alias(f"{alias}_n"))
+        numeric = dtype.is_numeric()
+        if numeric:
+            exprs.append(col.min().cast(pl.Float64).alias(f"{alias}_min"))
+            exprs.append(col.max().cast(pl.Float64).alias(f"{alias}_max"))
+        if numeric or dtype.base_type() in (pl.Utf8, pl.Categorical, pl.Enum):
+            if dtype.base_type() == pl.Decimal:
+                # Earlier Polars releases cannot hash Decimal directly.
+                col = col.cast(pl.Float64 if collect_schema is None else pl.Utf8)
+            exprs.append(col.approx_n_unique().alias(f"{alias}_nu"))
+
+    stats = lf.select(exprs).collect().row(0, named=True)
+    rows = [
+        (
+            name,
+            str(dtype),
+            stats[f"{i}_n"],
+            stats.get(f"{i}_min"),
+            stats.get(f"{i}_max"),
+            stats.get(f"{i}_nu"),
+        )
+        for i, (name, dtype) in enumerate(schema.items())
+    ]
+    return pl.DataFrame(rows, schema=output_schema, orient="row")
+
+
 def show_unique(lf, cols, mode: str = "column"):
     """
     Show unique values from one or more columns in a Polars LazyFrame.
