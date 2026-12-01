@@ -366,10 +366,10 @@ def load_saved_schema(schema_path):
 def describe_long(data: pl.DataFrame | pl.LazyFrame) -> pl.DataFrame:
     """Return one summary row per input column in its original order.
 
-    `n_nonmissing` counts non-null values. Numeric columns have Float64
-    extrema. Numeric, string, categorical, and enum columns have approximate
-    distinct counts, including null as a distinct value. Unsupported
-    statistics are returned as nulls.
+    `n_nonmissing` counts non-null values and `n_missing` counts nulls.
+    Numeric columns have Float64 extrema. Numeric, string, categorical, and
+    enum columns have approximate distinct counts, including null as a
+    distinct value. Unsupported statistics are returned as nulls.
     """
     import polars as pl
 
@@ -377,6 +377,7 @@ def describe_long(data: pl.DataFrame | pl.LazyFrame) -> pl.DataFrame:
         "column": pl.Utf8,
         "dtype": pl.Utf8,
         "n_nonmissing": pl.get_index_type(),
+        "n_missing": pl.get_index_type(),
         "min": pl.Float64,
         "max": pl.Float64,
         "approx_n_unique": pl.get_index_type(),
@@ -396,6 +397,7 @@ def describe_long(data: pl.DataFrame | pl.LazyFrame) -> pl.DataFrame:
         alias = aliases[name]
         col = pl.col(alias)
         exprs.append(col.count().alias(f"{alias}_n"))
+        exprs.append(col.null_count().alias(f"{alias}_missing"))
         numeric = dtype.is_numeric()
         if numeric:
             exprs.append(col.min().cast(pl.Float64).alias(f"{alias}_min"))
@@ -412,6 +414,7 @@ def describe_long(data: pl.DataFrame | pl.LazyFrame) -> pl.DataFrame:
             name,
             str(dtype),
             stats[f"{i}_n"],
+            stats[f"{i}_missing"],
             stats.get(f"{i}_min"),
             stats.get(f"{i}_max"),
             stats.get(f"{i}_nu"),
