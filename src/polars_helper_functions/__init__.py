@@ -4,6 +4,7 @@ from .helpers import (
     check_merge,
     clean_names,
     clean_strings,
+    describe_long,
     load_saved_schema,
     order,
     sample_lazyframe,
@@ -18,6 +19,7 @@ from .helpers import (
 
 __all__ = [
     "show_unique",
+    "describe_long",
     "write_excel_polars",
     "sample_lazyframe",
     "save_schema",
